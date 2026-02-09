@@ -35,6 +35,7 @@ class AgentSystem:
         self.google = GoogleClient() # Initialize Google Workspace Client
         self.file_tools = FileTools() # Initialize File Tools
         self.ensure_directories()
+        self.load_session()
 
     def ensure_directories(self):
         """Ensure necessary directories exist."""
@@ -87,6 +88,10 @@ class AgentSystem:
         return target_agent, args
 
     async def handle_message(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_chat:
+            self.session["chat_id"] = update.effective_chat.id
+            self.save_session()
+            
         user_message = update.message.text
         self.log_message("User", user_message)
 
@@ -169,6 +174,49 @@ class AgentSystem:
         self.log_message(target_agent.capitalize(), final_response)
         await context.bot.send_message(chat_id=update.effective_chat.id, text=final_response)
 
+    def load_session(self):
+        """Load session data (chat_id) from file."""
+        session_file = os.path.join(memory_dir, "session.json")
+        if os.path.exists(session_file):
+            try:
+                with open(session_file, "r") as f:
+                    self.session = json.load(f)
+            except json.JSONDecodeError:
+                self.session = {}
+        else:
+            self.session = {}
+
+    def save_session(self):
+        """Save session data to file."""
+        session_file = os.path.join(memory_dir, "session.json")
+        with open(session_file, "w") as f:
+            json.dump(self.session, f)
+
+    async def send_startup_message(self, application):
+        """Sends a proactive welcome message on startup."""
+        chat_id = self.session.get("chat_id")
+        if not chat_id:
+            logging.info("No chat_id found. Waiting for first user interaction.")
+            return
+
+        logging.info(f"Sending startup message to chat_id: {chat_id}")
+        
+        # Generate proactive greeting
+        coordinator_role = self.load_role("coordinator")
+        prompt = (
+            f"{coordinator_role}\n\n"
+            "System Context: The system has just restarted/booted up.\n"
+            "Task: Generate a short, 1-sentence proactive greeting to the user. "
+            "If there were previous file searches, ask if they want to resume. "
+            "Be helpful and concise. Do NOT output JSON."
+        )
+        
+        try:
+            greeting = self.llm.generate_response(prompt, "System Startup")
+            await application.bot.send_message(chat_id=chat_id, text=greeting)
+        except Exception as e:
+            logging.error(f"Failed to send startup message: {e}")
+
     def shadow_loop(self):
         """Background thread for Shadow agent."""
         logging.info("Shadow agent started.")
@@ -223,7 +271,7 @@ if __name__ == '__main__':
     shadow_thread.start()
 
     # Start Telegram Bot
-    application = ApplicationBuilder().token(telegram_token).build()
+    application = ApplicationBuilder().token(telegram_token).post_init(system.send_startup_message).build()
     
     echo_handler = MessageHandler(filters.TEXT & (~filters.COMMAND), system.handle_message)
     application.add_handler(echo_handler)
