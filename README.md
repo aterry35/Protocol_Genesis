@@ -99,7 +99,7 @@ This is an API-key proxy pattern (gateway-side key), not the official Codex CLI 
    ```
 2. Create OAuth client registration (must match Genesis redirect URI):
    ```bash
-   cd /Users/agnelterrythiburcius/Documents/Projects/Genisis/Protocol_Gemini
+   cd /Users/agnelterrythiburcius/Documents/Projects/Genisis/Protocol_Genesis
    source ./gateway/.venv/bin/activate
    python -m gateway.manage create-client --client-id genesis-cli --redirect-uri http://localhost:8765/callback
    ```
