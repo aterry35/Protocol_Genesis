@@ -1,27 +1,31 @@
-import os.path
+import datetime
 import logging
+import os
+
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
-import datetime
 
 # If modifying these scopes, delete the file token.json.
 SCOPES = [
-    'https://www.googleapis.com/auth/calendar.readonly',
+    'https://www.googleapis.com/auth/calendar',
     'https://www.googleapis.com/auth/gmail.readonly'
 ]
 
 logger = logging.getLogger("GoogleClient")
 
 class GoogleClient:
-    def __init__(self, credentials_path="credentials.json", token_path="token.json"):
+    def __init__(self, credentials_path=None, token_path=None):
         self.creds = None
         self.service_gmail = None
         self.service_calendar = None
-        self.credentials_path = credentials_path
-        self.token_path = token_path
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        self.credentials_path = credentials_path or os.path.join(
+            script_dir, "credentials.json"
+        )
+        self.token_path = token_path or os.path.join(script_dir, "token.json")
         
         self.authenticate()
 
@@ -52,6 +56,10 @@ class GoogleClient:
                     # Save the credentials for the next run
                     with open(self.token_path, 'w') as token:
                         token.write(self.creds.to_json())
+                    try:
+                        os.chmod(self.token_path, 0o600)
+                    except OSError:
+                        logger.warning("Could not set secure permissions on %s", self.token_path)
                 except Exception as e:
                      logger.error(f"Error during OAuth flow: {e}")
                      return
@@ -121,3 +129,58 @@ class GoogleClient:
         except HttpError as error:
             logger.error(f"An error occurred in Gmail API: {error}")
             return f"Error fetching emails: {error}"
+
+    def create_event(self, summary, start_time, end_time=None):
+        """Creates a new event in the primary calendar."""
+        if not self.service_calendar:
+            return "Calendar service not available."
+
+        try:
+            # Clean up the input
+            start_time = start_time.upper().strip()
+            
+            # Simple Relative Date Resolution
+            now = datetime.datetime.now()
+            if start_time.startswith("TOMORROW"):
+                # Expecting TOMORROWT14:00:00...
+                tomorrow = now + datetime.timedelta(days=1)
+                date_str = tomorrow.strftime('%Y-%m-%d')
+                # Replace TOMORROW with YYYY-MM-DD
+                start_time = start_time.replace("TOMORROW", date_str)
+            elif start_time.startswith("TODAY"):
+                date_str = now.strftime('%Y-%m-%d')
+                start_time = start_time.replace("TODAY", date_str)
+
+            # Parse start time (expecting ISO format string or similar, but let's assume ISO for now)
+            # If start_time is just "2023-10-27T10:00:00", we ensure it has timezone or Z
+            if 'T' in start_time and ('+' not in start_time and 'Z' not in start_time):
+                start_time += 'Z' # Assume UTC if not specified, or let user specify
+
+            start_dt = datetime.datetime.fromisoformat(start_time.replace('Z', '+00:00'))
+            
+            if not end_time:
+                # Default to 1 hour duration
+                end_dt = start_dt + datetime.timedelta(hours=1)
+                end_time = end_dt.isoformat()
+            else:
+                 if 'T' in end_time and ('+' not in end_time and 'Z' not in end_time):
+                    end_time += 'Z'
+
+            event = {
+                'summary': summary,
+                'start': {
+                    'dateTime': start_time,
+                    'timeZone': 'UTC', # defaulting to UTC for simplicity, or system local
+                },
+                'end': {
+                    'dateTime': end_time,
+                    'timeZone': 'UTC',
+                },
+            }
+
+            event = self.service_calendar.events().insert(calendarId='primary', body=event).execute()
+            return f"Event created: {event.get('htmlLink')}"
+
+        except Exception as error:
+            logger.error(f"An error occurred creating event: {error}")
+            return f"Error creating event: {error}"

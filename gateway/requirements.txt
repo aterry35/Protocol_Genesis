@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+httpx
+python-dotenv
+authlib
+cryptography
+python-jose[cryptography]
+sqlalchemy
+aiosqlite
+passlib[bcrypt]
+bcrypt<5
+jinja2

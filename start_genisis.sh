@@ -1,6 +1,10 @@
 #!/bin/bash
+set -euo pipefail
 
 # Genisis Startup Script
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
 echo "=== Starting Genisis System ==="
 
@@ -28,18 +32,16 @@ if [ ! -f .env ]; then
 fi
 
 # Activate virtual environment if it exists (optional but good practice)
-if [ -d "venv" ]; then
+if [ -d ".venv" ]; then
+    source .venv/bin/activate
+elif [ -d "venv" ]; then
     source venv/bin/activate
 fi
 
 # Install/Check dependencies
 echo "Checking dependencies..."
-$PYTHON_CMD -m pip install -r src/requirements.txt > /dev/null 2>&1
-if [ $? -ne 0 ]; then
-    echo "Warning: Failed to install dependencies. Trying to proceed anyway..."
-else
-    echo "Dependencies checked."
-fi
+$PYTHON_CMD -m pip install -r src/requirements.txt
+echo "Dependencies checked."
 
 # Run Main
 echo "Launching Nexus..."

@@ -1,7 +1,7 @@
 python-telegram-bot
 openai
 python-dotenv
-google-generativeai
+google-genai
 anthropic
 google-api-python-client
 google-auth-httplib2
